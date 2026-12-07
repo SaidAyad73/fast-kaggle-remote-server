@@ -504,14 +504,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return connectWithRetry(client, slug, machineShape, enableInternet, cancellationToken);
   };
 
-  const connectSshInteractive = async (): Promise<void> => {
+  const connectSshInteractive = async (): Promise<JupyterServer | undefined> => {
     const kaggleToken = await ensureToken(false);
     if (!kaggleToken) {
-      return;
+      return undefined;
     }
     const zrokToken = await ensureZrokToken(false);
     if (!zrokToken) {
-      return;
+      return undefined;
     }
 
     const client = new KaggleClient(kaggleToken, getApiBaseUrl());
@@ -527,13 +527,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!sessionEntry) {
       const server = await startSessionInteractive();
       if (!server) {
-        return;
+        return undefined;
       }
       sessionEntry = activeSessions.get(server.id);
     }
 
     if (!sessionEntry) {
-      return;
+      return undefined;
     }
 
     const { connection } = sessionEntry;
@@ -586,6 +586,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.commands.executeCommand('vscode.openFolder', remoteUri, {
         forceNewWindow: true,
       });
+      return sessionEntry.server;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const choice = await vscode.window.showErrorMessage(
@@ -594,8 +595,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         'Cancel'
       );
       if (choice === 'Retry') {
-        await connectSshInteractive();
+        return connectSshInteractive();
       }
+      return undefined;
     }
   };
 
@@ -661,12 +663,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         description: 'Pick or create a Kaggle notebook and hardware accelerator',
         canBeAutoSelected: activeSessions.size === 0 && !last,
       });
+      commands.push({
+        label: 'Connect via Remote-SSH (zrok)...',
+        description: 'Browse Kaggle files & terminal in VS Code Remote-SSH',
+      });
       return commands;
     },
     handleCommand: async (command, token) => {
-      const server = command.label.startsWith('Reconnect:')
-        ? await reconnectOrStartLast(token)
-        : await startSessionInteractive(token);
+      let server: JupyterServer | undefined;
+      if (command.label.startsWith('Reconnect:')) {
+        server = await reconnectOrStartLast(token);
+      } else if (command.label.startsWith('Connect via Remote-SSH')) {
+        server = await connectSshInteractive();
+      } else {
+        server = await startSessionInteractive(token);
+      }
       if (!server) {
         throw new vscode.CancellationError();
       }
@@ -724,7 +735,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.window.showInformationMessage(`${server.label} is connected.`);
       }
     }),
-    vscode.commands.registerCommand('kaggleRemoteKernel.connectSsh', connectSshInteractive),
+    vscode.commands.registerCommand('kaggleRemoteKernel.connectSsh', async () => {
+      await connectSshInteractive();
+    }),
     vscode.commands.registerCommand('kaggleRemoteKernel.stopSsh', async () => {
       if (activeTunnels.size === 0) {
         vscode.window.showInformationMessage('No active zrok SSH tunnels in this window.');
