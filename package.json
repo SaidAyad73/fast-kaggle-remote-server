@@ -1,0 +1,110 @@
+{
+  "name": "kaggle-remote-kernel",
+  "displayName": "Kaggle Remote Kernel",
+  "description": "Connect local VS Code notebooks directly to live Kaggle cloud Jupyter kernels without copying tokens.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Notebooks",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onCommand:kaggleRemoteKernel.setToken",
+    "onCommand:kaggleRemoteKernel.setZrokToken",
+    "onCommand:kaggleRemoteKernel.createNotebook",
+    "onCommand:kaggleRemoteKernel.startSession",
+    "onCommand:kaggleRemoteKernel.reconnectSession",
+    "onCommand:kaggleRemoteKernel.connectSsh",
+    "onCommand:kaggleRemoteKernel.stopSsh",
+    "onCommand:kaggleRemoteKernel.stopSession",
+    "onNotebook:jupyter-notebook"
+  ],
+  "extensionDependencies": [
+    "ms-toolsai.jupyter",
+    "ms-vscode-remote.remote-ssh"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "kaggleRemoteKernel.setToken",
+        "title": "Kaggle: Set API Token"
+      },
+      {
+        "command": "kaggleRemoteKernel.setZrokToken",
+        "title": "Kaggle: Set zrok Token"
+      },
+      {
+        "command": "kaggleRemoteKernel.createNotebook",
+        "title": "Kaggle: Create New Notebook"
+      },
+      {
+        "command": "kaggleRemoteKernel.startSession",
+        "title": "Kaggle: Start Remote Kernel Session"
+      },
+      {
+        "command": "kaggleRemoteKernel.reconnectSession",
+        "title": "Kaggle: Reconnect Remote Kernel"
+      },
+      {
+        "command": "kaggleRemoteKernel.connectSsh",
+        "title": "Kaggle: Connect via Remote-SSH (zrok)"
+      },
+      {
+        "command": "kaggleRemoteKernel.stopSsh",
+        "title": "Kaggle: Disconnect Remote-SSH (zrok)"
+      },
+      {
+        "command": "kaggleRemoteKernel.stopSession",
+        "title": "Kaggle: Stop Remote Kernel Session"
+      }
+    ],
+    "configuration": {
+      "title": "Kaggle Remote Kernel",
+      "properties": {
+        "kaggleRemoteKernel.apiBaseUrl": {
+          "type": "string",
+          "default": "https://api.kaggle.com/v1",
+          "description": "Base URL for Kaggle v1 RPC API."
+        },
+        "kaggleRemoteKernel.defaultMachineShape": {
+          "type": "string",
+          "enum": [
+            "",
+            "NvidiaTeslaT4",
+            "Tpu1VmV38"
+          ],
+          "default": "",
+          "description": "Default accelerator machine shape for new Kaggle sessions."
+        },
+        "kaggleRemoteKernel.enableInternet": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable internet access in newly started Kaggle sessions."
+        },
+        "kaggleRemoteKernel.zrokPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to local zrok executable. Leave empty to auto-download into extension storage."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "@vscode/jupyter-extension": "^1.0.4",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.4.0"
+  }
+}
