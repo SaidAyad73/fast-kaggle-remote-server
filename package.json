@@ -1,7 +1,7 @@
 {
   "name": "kaggle-remote-kernel",
   "displayName": "Kaggle Remote Kernel",
-  "description": "Connect local VS Code notebooks directly to live Kaggle cloud Jupyter kernels without copying tokens.",
+  "description": "Run local VS Code notebooks on Kaggle cloud kernels (CPU, GPU, TPU) with optional Remote-SSH access.",
   "version": "0.1.0",
   "publisher": "local",
   "engines": {

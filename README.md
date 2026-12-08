@@ -1,22 +1,36 @@
-# Kaggle Remote Kernel (VS Code Extension)
+# Kaggle Remote Kernel
 
-Connect local `.ipynb` notebooks in VS Code directly to live Kaggle cloud Jupyter kernels (CPU, GPU T4, TPU v3-8) without opening the Kaggle web UI or copying session tokens.
+Run local VS Code notebooks on Kaggle cloud kernels and open Kaggle workspaces over VS Code Remote-SSH.
 
-## Features
+## Requirements
 
-- Registers a **Kaggle Cloud** server provider inside VS Code's native Notebook Kernel Picker (`ms-toolsai.jupyter`).
-- Automatically provisions a Kaggle interactive session via Kaggle's RPC API, polls until ready, and passes the live Jupyter URL and JWT token directly to VS Code.
-- Stores your `KGAT_...` token securely in VS Code `SecretStorage` (or reads `KAGGLE_API_TOKEN` from your environment).
-- Includes Command Palette commands:
-  - `Kaggle: Set API Token`
-  - `Kaggle: Start Remote Kernel Session`
-  - `Kaggle: Stop Remote Kernel Session`
+- A Kaggle API token (`KGAT_...`)
+- A [zrok](https://zrok.io/) account token (only required for Remote-SSH)
+
+## Setup
+
+1. Run `Kaggle: Set API Token` from the Command Palette, or set `KAGGLE_API_TOKEN` in your environment.
+2. If you plan to use Remote-SSH, run `Kaggle: Set zrok Token`, or set `ZROK_TOKEN` / `ZROK_API_TOKEN`.
 
 ## Usage
 
-1. Open any `.ipynb` notebook in VS Code.
-2. Click **Select Kernel** -> **Kaggle Cloud** -> **Start Kaggle Cloud Session...**
-3. Enter your Kaggle API token (`KGAT_...`) on first use (saved securely in VS Code Secrets).
-4. Pick a Kaggle notebook and accelerator (`CPU`, `NvidiaTeslaT4`, or `Tpu1VmV38`).
-5. VS Code connects directly to the live cloud kernel—run cells individually with full inline output.
-6. When finished, run `Kaggle: Stop Remote Kernel Session` from the Command Palette to shut down the cloud session.
+### Run a notebook on Kaggle
+
+1. Open a `.ipynb` file in VS Code.
+2. Click **Select Kernel** > **Kaggle Cloud** > **Start Kaggle Cloud Session...**
+3. Pick an existing Kaggle notebook (or create a new private one) and choose an accelerator: `CPU`, `NvidiaTeslaT4`, or `Tpu1VmV38`.
+4. Run cells in VS Code. If a session for that notebook is already open with the same accelerator, it reattaches; if you pick a different accelerator, it stops the old session and starts a new one.
+
+Use **Reconnect** in the **Kaggle Cloud** menu (or `Kaggle: Reconnect Remote Kernel`) to resume your last session. Run `Kaggle: Stop Remote Kernel Session` when you are done.
+
+### Open a Kaggle workspace via Remote-SSH
+
+1. Select **Connect via Remote-SSH (zrok)...** under **Kaggle Cloud**, or run `Kaggle: Connect via Remote-SSH (zrok)`.
+2. The extension opens `/kaggle/working` in a new VS Code window over SSH.
+3. Run `Kaggle: Disconnect Remote-SSH (zrok)` to close local tunnels.
+
+## Settings
+
+- `kaggleRemoteKernel.defaultMachineShape`: Default accelerator (`""` for CPU, `NvidiaTeslaT4`, or `Tpu1VmV38`).
+- `kaggleRemoteKernel.enableInternet`: Enable internet access for new sessions (default `true`).
+- `kaggleRemoteKernel.zrokPath`: Optional path to a local `zrok` executable. Leave empty to download it automatically.
