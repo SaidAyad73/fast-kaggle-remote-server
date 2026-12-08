@@ -272,46 +272,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
         if (err instanceof KaggleApiError && (err.httpStatus === 409 || err.rpcStatus === 'ALREADY_EXISTS')) {
           const choice = await vscode.window.showErrorMessage(
-            `${slug}: ${msg} (Kaggle's API does not expose URLs for sessions started in the browser.)`,
-            'Paste Session URL',
-            'Pick Another Notebook',
+            `A session for ${slug} is already running on Kaggle. Due to Kaggle API limitations, untracked sessions cannot be attached or stopped remotely — stop it on Kaggle, then retry to start it.`,
+            'Open on Kaggle',
             'Retry',
             'Cancel'
           );
-          if (choice === 'Paste Session URL') {
-            const pasted = await vscode.window.showInputBox({
-              title: 'Attach to Running Kaggle Session',
-              prompt: 'Paste the VS Code Compatible URL or jupyterUrl from Kaggle (Run -> Kaggle Jupyter Server)',
-              ignoreFocusOut: true,
-              validateInput: (v) =>
-                v.trim().startsWith('https://') ? undefined : 'Must be a valid https:// URL',
-            });
-            if (!pasted) {
+          if (choice === 'Open on Kaggle') {
+            await vscode.env.openExternal(vscode.Uri.parse(`https://www.kaggle.com/code/${slug}`));
+            const afterOpen = await vscode.window.showInformationMessage(
+              `Stop the running session for ${slug} on Kaggle, then click Retry to start it here.`,
+              'Retry',
+              'Cancel'
+            );
+            if (afterOpen !== 'Retry') {
               return undefined;
             }
-            const trimmedUrl = pasted.trim();
-            const manualConn: KaggleSessionConnection = {
-              sessionId: Date.now(),
-              slug,
-              machineShape: machineShape || 'CPU',
-              jupyterUrl: trimmedUrl,
-              tokenizedJupyterUrl: trimmedUrl,
-            };
-            const manualId = `kaggle-${manualConn.sessionId}`;
-            const manualServer: JupyterServer = {
-              id: manualId,
-              label: `Kaggle: ${slug} (Attached)`,
-              connectionInformation: buildConnectionInfo(manualConn),
-            };
-            activeSessions.set(manualId, { server: manualServer, connection: manualConn });
-            await persistSessions();
-            didChangeServers.fire();
-            return manualServer;
-          }
-          if (choice === 'Pick Another Notebook') {
-            return startSessionInteractive(cancellationToken);
-          }
-          if (choice !== 'Retry') {
+          } else if (choice !== 'Retry') {
             return undefined;
           }
         } else if (err instanceof KaggleApiError && (err.httpStatus === 401 || err.rpcStatus === 'UNAUTHENTICATED')) {
@@ -354,14 +330,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     let client = new KaggleClient(token, getApiBaseUrl());
 
+    let sessionsChanged = false;
     for (const [id, entry] of activeSessions.entries()) {
       if (await client.isJupyterAlive(entry.connection.jupyterUrl)) {
         didChangeServers.fire();
         return entry.server;
       }
       activeSessions.delete(id);
+      sessionsChanged = true;
     }
-    didChangeServers.fire();
+    if (sessionsChanged) {
+      await persistSessions();
+      didChangeServers.fire();
+    }
 
     const last = context.globalState.get<LastSessionConfig>(LAST_SESSION_KEY);
     if (!last) {
@@ -488,16 +469,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
 
     const machineShape = shapes.find((s) => s.label === pickedShape.label)?.value ?? '';
+    const requestedShape = machineShape || 'CPU';
 
-    // If we already have a live persisted session for this notebook, attach to it immediately.
+    // If we already have a live persisted session for this notebook:
+    // attach when the accelerator matches, or stop it first when the user picked a different accelerator.
     for (const [id, entry] of activeSessions.entries()) {
       if (entry.connection.slug === slug) {
         if (await client.isJupyterAlive(entry.connection.jupyterUrl)) {
-          didChangeServers.fire();
-          return entry.server;
+          const currentShape = entry.connection.machineShape || 'CPU';
+          if (currentShape === requestedShape) {
+            await context.globalState.update(LAST_SESSION_KEY, {
+              slug: entry.connection.slug,
+              machineShape,
+            } satisfies LastSessionConfig);
+            didChangeServers.fire();
+            return entry.server;
+          }
+
+          await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: `Stopping ${currentShape} session for ${slug} before starting ${requestedShape}...`,
+              cancellable: false,
+            },
+            () => client.cancelKernelSession(entry.connection.sessionId)
+          );
         }
         activeSessions.delete(id);
         await persistSessions();
+        didChangeServers.fire();
       }
     }
 
@@ -627,10 +627,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         );
         if (choice !== 'Reconnect') {
           activeSessions.delete(server.id);
+          await persistSessions();
           didChangeServers.fire();
           throw new vscode.CancellationError();
         }
         activeSessions.delete(server.id);
+        await persistSessions();
         const cfg = vscode.workspace.getConfiguration('kaggleRemoteKernel');
         const enableInternet = cfg.get<boolean>('enableInternet') ?? true;
         const rawShape = entry.connection.machineShape === 'CPU' ? '' : entry.connection.machineShape;
@@ -781,6 +783,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         let client = new KaggleClient(token, getApiBaseUrl());
         await client.cancelKernelSession(entry.connection.sessionId);
         activeSessions.delete(picked.id);
+        await persistSessions();
         didChangeServers.fire();
         vscode.window.showInformationMessage(`Stopped ${entry.server.label}.`);
       } catch (err) {
